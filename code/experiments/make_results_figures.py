@@ -7,7 +7,9 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "code"))
-from experiments.plot_style import C, METHOD_COLORS, METHOD_MARKERS, panel_label  # noqa: E402
+from experiments.plot_style import (C, METHOD_COLORS, METHOD_MARKERS,
+                                        METHOD_LINESTYLES, METHOD_LINEWIDTHS,
+                                        panel_label, soft_grid)  # noqa: E402
 from detection.metrics import iou_matrix  # noqa: E402
 from methods import pax  # noqa: E402
 from methods.common import load_rgb  # noqa: E402
@@ -30,7 +32,7 @@ def draw_det(ax, img, boxes, scores, classes, thr=0.35):
             continue
         ax.add_patch(Rectangle((b[0], b[1]), b[2] - b[0], b[3] - b[1], fill=False,
                                lw=0.9, edgecolor=CLS_COLOR[int(c)]))
-        ax.text(b[0], b[1] - 1.5, f"{s:.2f}", fontsize=4.2, color="white",
+        ax.text(b[0], b[1] - 1.5, f"{s:.2f}", fontsize=7, color="white",
                 bbox=dict(boxstyle="square,pad=0.05", fc=CLS_COLOR[int(c)], ec="none", alpha=0.75))
     ax.set_xticks([]); ax.set_yticks([])
     for sp in ax.spines.values():
@@ -86,9 +88,9 @@ def fig7():
         axes[r, 2].set_xticks([]); axes[r, 2].set_yticks([])
         for sp in axes[r, 2].spines.values():
             sp.set_linewidth(0.5); sp.set_color("#AAAAAA")
-    axes[0, 0].set_title("Input + detections", fontsize=7)
-    axes[0, 1].set_title("PAX-P + detections", fontsize=7)
-    axes[0, 2].set_title("Ground truth", fontsize=7)
+    axes[0, 0].set_title("Input + detections", fontsize=8)
+    axes[0, 1].set_title("PAX-P + detections", fontsize=8)
+    axes[0, 2].set_title("Ground truth", fontsize=8)
     for ax, lab in zip(axes[:, 0], ["a", "d"]):
         panel_label(ax, lab)
     for ax, lab in zip(axes[:, 1], ["b", "e"]):
@@ -109,10 +111,12 @@ def fig8():
     for ax, metric, ylab, lab in zip(axes.ravel()[:2], ["mAP", "AP50"], ["mAP", "AP$_{50}$"], ["a", "b"]):
         for m in methods:
             ys = [float(d[(d["condition"] == f"illum={l}") & (d["method"] == m)][metric].values[0]) for l in levels]
-            ax.plot(range(4), ys, color=METHOD_COLORS[m], marker=METHOD_MARKERS[m], ms=3.2, lw=0.9, label=m)
+            ax.plot(range(4), ys, color=METHOD_COLORS[m], marker=METHOD_MARKERS[m],
+                    ms=4, lw=METHOD_LINEWIDTHS[m],
+                    linestyle=METHOD_LINESTYLES[m], label=m)
         ax.set_xticks(range(4)); ax.set_xticklabels(["0.3", "1", "3", "10"])
         ax.set_xlabel("Illuminance (lx)"); ax.set_ylabel(ylab)
-        ax.set_xlim(-0.2, 3.2); panel_label(ax, lab)
+        ax.set_xlim(-0.2, 3.2); panel_label(ax, lab); soft_grid(ax, axis="y")
     axes[0, 1].legend(frameon=True, framealpha=0.92, edgecolor="none", fontsize=7, ncol=2,
                       loc="lower right", handlelength=1.3, borderpad=0.2, labelspacing=0.25)
 
@@ -146,7 +150,7 @@ def fig8():
         rec, prec = pr_curve(p, g, 0.5)
         ax.plot(rec, prec, color=METHOD_COLORS[label], lw=0.9, label=label)
     ax.set_xlabel("Recall"); ax.set_ylabel("Precision"); ax.set_xlim(0, 1); ax.set_ylim(0, 1.02)
-    ax.legend(frameon=False, fontsize=7, loc="lower left"); panel_label(ax, "d")
+    ax.legend(frameon=False, fontsize=7, loc="lower left"); panel_label(ax, "d"); soft_grid(ax, axis="both")
     fig.savefig(os.path.join(FIG, "fig07_detection.png"), dpi=600)
     fig.savefig(os.path.join(FIG, "fig07_detection.pdf"))
     plt.close(fig)
@@ -161,8 +165,8 @@ def fig9():
     ax.plot(rb[0], rb[1], color=C["blue"], marker="o", ms=2.4, lw=0.8, label="before")
     ax.plot(ra[0], ra[1], color=C["orange"], marker="s", ms=2.4, lw=0.8, label="after ICC")
     ax.set_xlabel("Confidence"); ax.set_ylabel("Empirical accuracy")
-    ax.set_xlim(0, 1); ax.set_ylim(0, 1.02); ax.legend(frameon=False, fontsize=6.5, loc="lower right")
-    panel_label(ax, "a")
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1.02); ax.legend(frameon=False, fontsize=7, loc="lower right")
+    panel_label(ax, "a"); soft_grid(ax, axis="y")
     ax = axes[1]
     df = pd.read_csv(os.path.join(RES, "detection_summary.csv"))
     d = df[df["condition"].isna()]
@@ -171,8 +175,8 @@ def fig9():
     bars = ax.bar(range(len(order)), vals, color=[METHOD_COLORS[m] for m in order],
                   edgecolor="white", linewidth=0.3)
     bars[-1].set_hatch("//")
-    ax.set_xticks(range(len(order))); ax.set_xticklabels(order, rotation=35, ha="right", fontsize=6)
-    ax.set_ylabel("ECE"); ax.set_ylim(0, 0.20); panel_label(ax, "b")
+    ax.set_xticks(range(len(order))); ax.set_xticklabels(order, rotation=40, ha="right", fontsize=8)
+    ax.set_ylabel("ECE (0-1)"); ax.set_ylim(0, 0.20); panel_label(ax, "b")
     fig.savefig(os.path.join(FIG, "fig09_calibration.png"), dpi=600)
     fig.savefig(os.path.join(FIG, "fig09_calibration.pdf"))
     plt.close(fig)
@@ -182,16 +186,20 @@ def fig10():
     df = pd.read_csv(os.path.join(RES, "detection_summary.csv"))
     d = df[df["condition"].isna()]
     order = ["Input", "PAX-NoLocal", "PAX-NoDenoise", "PAX", "PAX-P"]
-    labels = ["Input", "w/o local\nexposure", "w/o\ndenoising", "fixed\nPAX", "policy\nPAX-P"]
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.5), gridspec_kw=dict(wspace=0.30, width_ratios=[1, 1.1]))
+    # Compact two-line labels; full ablation names are explained in the caption.
+    labels = ["Input", "w/o\nlocal", "w/o\ndenoise", "fixed\nPAX", "policy\nPAX-P"]
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.7), gridspec_kw=dict(wspace=0.30, width_ratios=[1, 1.1]))
     ax = axes[0]
     x = np.arange(len(order)); w = 0.36
     m1 = [float(d[d["method"] == m]["mAP"].values[0]) for m in order]
     m2 = [float(d[d["method"] == m]["AP75"].values[0]) for m in order]
     ax.bar(x - w / 2, m1, w, color=C["blue"], edgecolor="white", linewidth=0.3, label="mAP")
     ax.bar(x + w / 2, m2, w, color=C["orange"], edgecolor="white", linewidth=0.3, label="AP$_{75}$")
-    ax.set_xticks(x); ax.set_xticklabels(labels, fontsize=6); ax.set_ylabel("Score")
-    ax.set_ylim(0.45, 0.72); ax.legend(frameon=False, fontsize=7, loc="upper right")
+    ax.set_xticks(x); ax.set_xticklabels(labels, fontsize=8); ax.set_ylabel("Detection score (0-1)")
+    ax.set_ylim(0.45, 0.72)
+    ax.legend(frameon=True, facecolor="white", framealpha=0.95, edgecolor="#DDDDDD",
+              fontsize=7, ncol=2, loc="upper right", handlelength=1.4, columnspacing=1.0,
+              borderpad=0.4)
     panel_label(ax, "a")
 
     # policy action distribution by illuminance
@@ -223,11 +231,16 @@ def fig10():
         ax.bar(range(4), vals, bottom=bottom, color=col, edgecolor="white", linewidth=0.3, label=lab)
         bottom += vals
     ax.set_xticks(range(4)); ax.set_xticklabels(["0.3", "1", "3", "10"])
-    ax.set_xlabel("Illuminance (lx)"); ax.set_ylabel("Action share"); ax.set_ylim(0, 1)
-    ax.legend(frameon=False, fontsize=7, ncol=3, loc="upper center")
+    ax.set_xlabel("Illuminance (lx)"); ax.set_ylabel("Action share (fraction)"); ax.set_ylim(0, 1)
+    # Legend moved OUTSIDE the plotting area so it no longer overlaps the
+    # stacked bars (it used to sit at upper center, on top of the orange bar).
+    ax.legend(frameon=True, facecolor="white", framealpha=0.98, edgecolor="#DDDDDD",
+              fontsize=7, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.01),
+              handlelength=1.2, columnspacing=0.9, borderpad=0.35)
     panel_label(ax, "b")
-    fig.savefig(os.path.join(FIG, "fig10_ablation.png"), dpi=600)
-    fig.savefig(os.path.join(FIG, "fig10_ablation.pdf"))
+    fig.subplots_adjust(top=0.82)
+    fig.savefig(os.path.join(FIG, "fig10_ablation.png"), dpi=600, bbox_inches="tight", pad_inches=0.04)
+    fig.savefig(os.path.join(FIG, "fig10_ablation.pdf"), bbox_inches="tight", pad_inches=0.04)
     plt.close(fig)
 
 
