@@ -34,7 +34,7 @@ code/
 The rendered benchmark and the trained weights are **not** stored in the Git
 history; they are published as release assets so that the repository stays
 lightweight and the artefacts stay verifiable. Download them from the
-[releases page](RELEASES_URL) of this repository:
+[releases page](https://github.com/wwc97ucsd-droid/NightDrive-Sim/releases/tag/v1.0.0) of this repository:
 
 | Asset | Content |
 |---|---|
