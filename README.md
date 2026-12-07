@@ -1,8 +1,6 @@
-# Perception-oriented low-light imaging (NightDrive-Sim + Pax)
+# Perception-oriented low-light imaging (NightDrive-Sim + PAX)
 
-Reference implementation and manuscript for *"Perception-oriented low-light image
-enhancement with a physics-grounded benchmark and a learned detection-utility policy
-for nighttime object detection"* (submitted to *Neurocomputing*).
+Submission package for the manuscript
 
 > **Perception-oriented low-light image enhancement with a physics-grounded benchmark and a learned detection-utility policy for nighttime object detection**
 
@@ -16,11 +14,11 @@ supplementary/     Supplementary material (LaTeX source and compiled PDF)
 cover_letter/      Cover letter (LaTeX source and compiled PDF)
 author/            Author information, highlights, graphical abstract
 data/
+  nds/             Rendered benchmark: train / val / test / shift images and labels
+  models/          Trained detector, Zero-DCE baseline, and the operating-point policy
   results/         Enhancement metrics, detection summaries, calibration data, shift results
   metadata/        Dataset statistics
   samples/         Small set of illustrative frames
-  nds/             Rendered benchmark (train / val / test / shift) -- see release assets
-  models/          Trained detector, Zero-DCE baseline, operating-point policy -- see release assets
 code/
   nds/             NightDrive-Sim renderer and sensor model
   methods/         Baselines (gamma, CLAHE, MSR, LIME, Zero-DCE) and PAX
@@ -28,24 +26,6 @@ code/
   experiments/     Evaluation, policy training, calibration, figures, tables
   scripts/         Dataset generation and utility scripts
 ```
-
-## Getting the data and the trained weights
-
-The rendered benchmark and the trained weights are **not** stored in the Git
-history; they are published as release assets so that the repository stays
-lightweight and the artefacts stay verifiable. Download them from the
-[releases page](https://github.com/wwc97ucsd-droid/NightDrive-Sim/releases/tag/v1.0.0) of this repository:
-
-| Asset | Content |
-|---|---|
-| `nds_dataset.zip` | The complete rendered benchmark: 2,295 training, 230 validation, 624 test and 77 unseen-camera frames, with JSON annotations and the paired noise-free references of the test split. |
-| `trained_models.zip` | The trained well-lit detector (`detector_day_best.pt`), the Zero-DCE baseline (`zerodce.pt`) and the fitted operating-point policy (`policy.pkl`). |
-
-Extract both archives at the root of the repository so that `data/nds/` and
-`data/models/` exist before running any evaluation script.
-
-Everything needed to regenerate the benchmark from scratch is included in
-`code/`; see the reproduction commands below.
 
 ## Requirements
 
@@ -110,6 +90,19 @@ pdflatex manuscript && bibtex manuscript && pdflatex manuscript && pdflatex manu
 `data/results/detection_summary_main.csv` was an intermediate file produced before the operating-point
 policy was finalised. It is superseded by `detection_summary.csv` and has been removed from this
 package; its PAX-P row (mAP 0.573) does not correspond to the reported results.
+
+## Data and trained weights
+
+The rendered benchmark and the trained weights are published as release assets of
+the public repository, and are not duplicated inside this package:
+
+| Asset | Content |
+|---|---|
+| `nds_dataset.zip` | The complete rendered benchmark: 2,295 training, 230 validation, 624 test and 77 unseen-camera frames, with JSON annotations and the paired noise-free references of the test split. |
+| `trained_models.zip` | The trained well-lit detector (`detector_day_best.pt`), the Zero-DCE baseline (`zerodce.pt`) and the fitted operating-point policy (`policy.pkl`). |
+
+Repository: https://github.com/wwc97ucsd-droid/NightDrive-Sim
+Release: https://github.com/wwc97ucsd-droid/NightDrive-Sim/releases/tag/v1.0.0
 
 ## Benchmark
 
