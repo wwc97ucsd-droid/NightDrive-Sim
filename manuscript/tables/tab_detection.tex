@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\caption{Detection results on the full test grid (624 images: four illuminance levels, clear and rain, two glare levels) with the detector trained on well-lit data. AP is reported at IoU thresholds 0.50 and 0.75, together with COCO-style mAP, small- and medium-object AP, and expected calibration error (ECE, 15 bins). Best value per column in bold.}
+\label{tab:detection}
+\begin{tabular}{l S[table-format=1.3] S[table-format=1.3] S[table-format=1.3] S[table-format=1.3] S[table-format=1.3] S[table-format=1.3]}
+\toprule
+Method & \multicolumn{1}{c}{AP$_{50}$ $\uparrow$} & \multicolumn{1}{c}{AP$_{75}$ $\uparrow$} & \multicolumn{1}{c}{mAP $\uparrow$} & \multicolumn{1}{c}{AP$_s$ $\uparrow$} & \multicolumn{1}{c}{AP$_m$ $\uparrow$} & \multicolumn{1}{c}{ECE $\downarrow$} \\
+\midrule
+Input & 0.888 & 0.674 & 0.579 & 0.750 & 0.480 & 0.129 \\
+Gamma & \textbf{0.895} & 0.655 & 0.575 & \textbf{0.754} & 0.502 & 0.137 \\
+CLAHE & 0.886 & 0.555 & 0.533 & 0.749 & 0.501 & \textbf{0.124} \\
+MSR & 0.834 & 0.457 & 0.465 & 0.701 & 0.493 & 0.153 \\
+LIME & 0.820 & 0.510 & 0.481 & 0.677 & \textbf{0.566} & 0.166 \\
+Zero-DCE & 0.872 & 0.426 & 0.463 & 0.735 & 0.494 & 0.178 \\
+PAX & 0.881 & 0.636 & 0.560 & 0.744 & 0.493 & 0.128 \\
+PAX-P & 0.888 & \textbf{0.695} & \textbf{0.583} & 0.749 & 0.484 & 0.124 \\
+\bottomrule
+\end{tabular}
+\end{table}

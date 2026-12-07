@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Robustness under rain, strong glare, and an unseen camera response. mAP is reported for the first three conditions; ECE is reported for the 77-frame unseen-camera (shift) set. Best value per column in bold.}
+\label{tab:robust}
+\begin{tabular}{l S[table-format=1.3] S[table-format=1.3] S[table-format=1.3] S[table-format=1.3]}
+\toprule
+Method & \multicolumn{1}{c}{Rain} & \multicolumn{1}{c}{Glare $2\times$} & \multicolumn{1}{c}{Unseen camera} & \multicolumn{1}{c}{ECE (shift) $\downarrow$} \\
+\midrule
+Input & 0.579 & 0.576 & 0.520 & 0.242 \\
+Gamma & 0.573 & 0.565 & 0.511 & 0.259 \\
+CLAHE & 0.527 & 0.529 & 0.500 & \textbf{0.224} \\
+PAX & 0.555 & 0.553 & \textbf{0.523} & 0.229 \\
+PAX-P & \textbf{0.582} & \textbf{0.578} & 0.520 & 0.242 \\
+\bottomrule
+\end{tabular}
+\end{table}

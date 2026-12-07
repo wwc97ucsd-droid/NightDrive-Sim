@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\caption{Main parameters of the NightDrive-Sim image-formation model. The exposure gain follows an automatic curve with a bounded analog range, so darker scenes are both darker and noisier.}
+\label{tab:sim}
+\begin{tabular}{@{}p{0.30\linewidth} p{0.66\linewidth}@{}}
+\toprule
+Component & Setting \\
+\midrule
+Image resolution & $384\times256$ (rendered at $2\times$ and area-downsampled) \\
+Focal length / horizontal field of view & 300\,px / $65.4^\circ$ \\
+Camera height & 1.35\,m \\
+Road and lanes & 3 lanes $\times$ 3.5\,m, 5.25\,m half-width \\
+Night illuminance & 0.3, 1, 3, 10\,lx \\
+Reference exposure & $20\times$ illuminance, noise-free rendering \\
+Street lamps & 8\,m height, $16\,(E/10)$\,lx at ground level \\
+Ego low beams & $8\,(E/10)$ peak, $45$\,m range \\
+Sensor full well & 12{,}000\,e$^-$ \\
+Read noise & 3\,e$^-$ r.m.s. \\
+Quantization and encoding & 12\,bit ADC, sRGB transfer, JPEG quality 92 \\
+Veiling glare & two Gaussian kernels ($\sigma=3,11$\,px), scale $\{0.5,1,2\}$ \\
+Weather & clear; rain (streaks, contrast loss, veiling layer) \\
+\bottomrule
+\end{tabular}
+\end{table}

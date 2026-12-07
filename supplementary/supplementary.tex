@@ -1,0 +1,145 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{multirow}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{caption}
+\usepackage{hyperref}
+\graphicspath{{../manuscript/figures/}}
+\captionsetup{font=small,labelfont=bf}
+
+\title{Supplementary material for\\``Perception-oriented low-light image enhancement with a physics-grounded benchmark and a learned detection-utility policy for nighttime object detection''}
+\author{Jiajie Li\\\small School of Mathematics and Information Sciences, South China Agricultural University, Guangzhou 510642, China\\\small \texttt{muque89647379315@163.com}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Benchmark implementation}
+\label{sec:s1}
+
+Each scene is generated from a seed that fixes the road segment, the skyline, the lamp positions, and the number, class, and placement of objects. The geometry follows the pinhole model of Eq.~(1) of the main text. The road has three \SI{3.5}{m} lanes, a shoulder, dashed lane dividers every \SI{9}{m}, solid edge lines, and, when a crossing pedestrian is present, a zebra crossing. Cars are rendered as cuboids with a rear window, license plate, tail lights, and, for oncoming vehicles, headlights. Pedestrians are rendered as vertical billboards with a head, two retro-reflective bands, and ankle bands. Signs are disks or triangles on poles. Objects are composited from far to near through a depth buffer, and boxes whose visible fraction falls below 60\% or whose shorter side is below 10 pixels are discarded.
+
+Rendering is performed at twice the target resolution and area-downsampled to $384\times256$, which removes polygon aliasing. The clean radiance image is then passed through motion blur, vignetting, the Poisson--Gaussian sensor, quantization, sRGB encoding, glare, weather, and JPEG compression. Table~\ref{tab:si_sim} lists the parameters. A frame takes about \SI{0.11}{s} on a single CPU core, so the complete benchmark (3{,}226 rendered frames: 2{,}295 training, 230 validation, 624 test, and 77 unseen-camera images) is generated in under three minutes on eight cores.
+
+\begin{table}[t]
+\centering
+\caption{Image-formation parameters used in all experiments.}
+\label{tab:si_sim}
+\begin{tabular}{ll}
+\toprule
+Component & Setting \\
+\midrule
+Resolution & $384\times256$ (rendered at $2\times$) \\
+Focal length & 300\,px (horizontal field of view $65.4^\circ$) \\
+Camera height & 1.35\,m \\
+Lanes & 3 $\times$ 3.5\,m, half-width 5.25\,m \\
+Night illuminance & 0.3, 1, 3, 10\,lx \\
+Reference exposure & 20$\times$ illuminance, noise-free \\
+Street lamps & 8\,m, $16\,(E/10)$\,lx at ground, spacing 14\,m, alternating sides \\
+Ego low beams & $8\,(E/10)$ peak, exponential cutoff at 45\,m \\
+Full well / read noise & 12{,}000\,e$^-$ / 3\,e$^-$ r.m.s. \\
+ADC / encoding & 12\,bit, sRGB, JPEG quality 92 \\
+Glare & Gaussian kernels $\sigma=3$ and $11$\,px, scale $\{0.5,1,2\}$ \\
+Weather & clear; rain with 260 streaks and a veiling layer \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Dataset composition}
+\label{sec:s2}
+
+Table~\ref{tab:si_splits} summarizes the splits. The training and validation mixtures contain 40\% well-lit frames and 60\% night frames distributed uniformly over the four illuminance levels; 15\% of the frames are rainy. The test grid crosses four illuminance levels with two weather conditions and two glare levels, yielding 39--40 valid layouts per cell. The median bounding-box area is 451 pixels$^2$ in training (10th--90th percentile 156--1695) and 448 pixels$^2$ in testing, so the benchmark is dominated by small and medium objects. Cars account for 73\% of the instances, pedestrians for 15\%, and signs for 12\%.
+
+\begin{table}[t]
+\centering
+\caption{Split composition.}
+\label{tab:si_splits}
+\begin{tabular}{lccccc}
+\toprule
+Split & Images & Instances & Cars & Pedestrians & Signs \\
+\midrule
+Training & 2{,}295 & 7{,}892 & 5{,}792 & 1{,}162 & 938 \\
+Validation & 230 & 823 & 602 & 122 & 99 \\
+Test & 624 & 2{,}080 & 1{,}584 & 272 & 224 \\
+Unseen camera & 77 & 277 & 209 & 37 & 31 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Detector architecture and training}
+\label{sec:s3}
+
+The detector is a CenterNet-style anchor-free model with a ResNet-18 encoder initialized from ImageNet weights and a three-level decoder. The encoder produces feature maps at strides 4, 8, 16, and 32 with 64, 128, 256, and 512 channels. Three transposed convolutions upsample the stride-32 map to stride 4, adding the stride-16, stride-8, and stride-4 features through lateral connections. A $3\times3$ convolution followed by a $1\times1$ convolution predicts a three-channel class heatmap, a two-channel box size, and a two-channel center offset. The model has 15.4 million parameters and runs in about \SI{21}{ms} per frame at $384\times256$ on an RTX 3080 Laptop GPU.
+
+Training uses 25 epochs, a batch size of 16, AdamW with a learning rate of $3\times10^{-4}$ and weight decay $10^{-4}$, a one-cycle schedule, and gradient clipping at 10. The photometric augmentation applies a gamma exponent in $[0.74,1.28]$, a brightness scale in $[0.8,1.2]$, additive Gaussian noise with standard deviation in $[0.005,0.03]$, and per-channel gains in $[0.95,1.05]$; horizontal flips are applied with probability 0.5. The loss is the penalty-reduced focal loss for the heatmap plus $0.1$ times the L1 size loss and $1.0$ times the L1 offset loss, normalized by the number of objects. On the well-lit validation split, the selected checkpoint reaches AP$_{50}=0.959$, AP$_{75}=0.895$, and mAP $=0.749$; all three values are taken from the same epoch (24, the checkpoint with the highest mAP) shown in Fig.~\ref{fig:si_train}. Figure~\ref{fig:si_train} shows the validation curves.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\linewidth]{si_training.pdf}
+\caption{Validation AP$_{50}$ and mAP of the well-lit detector during training. The model used in all experiments is the checkpoint with the highest mAP (epoch 24), which reaches AP$_{50}=0.959$, AP$_{75}=0.895$, and mAP $=0.749$.}
+\label{fig:si_train}
+\end{figure}
+
+\section{Enhancement results by illuminance}
+\label{sec:s4}
+
+Table~\ref{tab:si_enh} reports PSNR and SSIM for every method and illuminance level. The crossover between 0.3 and 10\,lx is visible for every method: the input is the best match at 10\,lx, whereas most enhancement methods improve over the input at 0.3\,lx. \textsc{Pax} attains the highest SSIM at 0.3 and 1\,lx and the second-highest PSNR at those levels, behind LIME at 0.3\,lx and gamma correction at 1\,lx; MSR is the exception to the general trend, remaining below the input at 0.3\,lx (13.28\,dB against 14.71\,dB) and at 1\,lx. These statements concern the full-reference metrics only; the detection behaviour reported in the main text does not follow the same ordering. Figure~\ref{fig:si_qual} shows a second scene at 0.3\,lx with a central crop, where the lifting of the shadowed road region and the suppression of amplified noise are most visible.
+
+\input{tables/tab_enh_illum}
+
+The runtime of the full \textsc{Pax} pipeline decomposes as follows at $384\times256$: guided filtering 9\,ms, gain-field construction 3\,ms, bilateral filtering 24\,ms, tone mapping and conversions 5\,ms, and feature extraction plus policy inference less than 2\,ms, for a total of about 43\,ms. The detector adds 21\,ms.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{si_qualitative.pdf}
+\caption{Additional qualitative comparison at 0.3\,lx on a second scene. Columns: input, gamma correction, CLAHE, MSR, LIME, Zero-DCE, \textsc{Pax}, and the noise-free reference. The two rows show the full frame and its central crop, where the lifting of the shadowed road region and the suppression of amplified noise are most visible.}
+\label{fig:si_qual}
+\end{figure}
+
+\section{Detection results for every test cell}
+\label{sec:s5}
+
+Table~\ref{tab:si_cond} reports mAP for each of the 16 cells of the test grid. Aggregated over the four cells at 0.3\,lx, gamma correction attains the highest mAP (0.482) and \textsc{Pax-P} the second highest (0.470); the per-cell values for the compared methods are listed in the table. \textsc{Pax-P} has the highest AP$_{75}$ at 0.3\,lx and is the only method that stays within about 0.012 mAP of the best at every illuminance. At 3 and 10\,lx it coincides with the input because the gate bypasses the frame. The fixed \textsc{Pax} configuration is worse than the input in every cell at 3 and 10\,lx, which is the main reason for introducing the gate.
+
+\input{tables/tab_conditions}
+
+\section{Calibration details}
+\label{sec:s6}
+
+Temperature scaling is fitted on 120 night frames from the training split (illuminance $\leq3$\,lx), which are not used for detector training. The fitted temperatures are 1.45 for 0.3\,lx, 1.30 for 1\,lx, and 0.85 for 3\,lx; frames at 10\,lx bypass the pipeline and use $T=1$. The expected calibration error of the adaptive pipeline decreases from 0.1244 to 0.1164 on the test grid. The reliability diagram in the main text shows that the correction is concentrated in the high-confidence bins. Because a separate temperature is fitted per illuminance bin, the transformation is not rank-preserving across bins: pooled mAP is unchanged (0.5835 before against 0.5835 after) and AP$_{50}$ decreases marginally from 0.888 to 0.885. On the unseen-camera set, ECE rises to between 0.224 and 0.259 across the compared methods (0.242 for the unprocessed input and for the adaptive pipeline); the temperatures fitted on the source camera do not transfer, which indicates that calibration must be repeated when the sensor or the image pipeline changes.
+
+\section{Operating-point policy}
+\label{sec:s7}
+
+The policy observes a nine-dimensional descriptor: log mean luminance, log read-noise level, log shot-noise level, dynamic range between the 1st and 99th percentiles, fraction of pixels above 0.92, fraction below 0.03, log mean gradient magnitude, luminance-histogram entropy, and luminance standard deviation. The action set contains 25 operating points: a bypass action, and the Cartesian product of $\beta\in\{0,0.2,0.4\}$, $\sigma_c$ scale $\in\{0.5,1.0,1.5,2.0\}$, and target mid-tone $\tau\in\{0.035,0.05\}$. For each calibration frame, the detector is run on all 25 variants, and the utility of Eq.~(13) is computed with $\lambda=0.5$. Twenty-five gradient-boosted regressors (250 trees, depth 3, learning rate 0.05, subsample 0.9) are fitted to predict the utility of each action; at test time the action with the highest predicted utility is selected. The gate is applied before the policy: frames with median linear luminance above 0.02 are passed through unchanged. The distribution of the selected actions across illuminance levels is shown in the ablation figure of the main text.
+
+\section{Reproducibility}
+\label{sec:s8}
+
+All experiments were run on a laptop with an NVIDIA RTX 3080 Laptop GPU (16\,GB), an AMD Ryzen 9 CPU, and 32\,GB of RAM, under Python 3.14, PyTorch 2.11, OpenCV 5.0, and scikit-image 0.26. Seeds are fixed: training scenes 10000--12399, validation scenes 20000--20239, test layouts 30000--30039, and shift layouts 40000--40079. The scene generator, the rendering and evaluation scripts, the trained detector, the policy, and the result files are provided with the submission. The complete pipeline can be reproduced with the following commands:
+\begin{verbatim}
+python code/scripts/generate_data.py --workers 8
+python code/detection/train.py --epochs 25 --min-illum 10 --tag detector_day
+python code/experiments/train_policy.py
+python code/experiments/run_enhancement.py
+python code/experiments/run_detection.py
+python code/experiments/run_icc.py
+python code/experiments/make_fig1.py
+python code/experiments/make_fig2.py
+python code/experiments/make_fig3.py
+python code/experiments/make_fig4.py
+python code/experiments/make_fig5.py
+python code/experiments/make_fig6.py
+python code/experiments/make_results_figures.py
+python code/experiments/make_si_figs.py
+python code/experiments/make_si_table.py
+python code/experiments/make_tables.py
+\end{verbatim}
+Generation takes about three minutes on eight cores, detector training about ten minutes on the GPU, and the full evaluation about fifteen minutes.
+
+\end{document}

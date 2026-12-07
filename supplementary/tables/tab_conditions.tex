@@ -1,0 +1,27 @@
+\begin{table}[t]
+\centering
+\caption{Detection mAP for every cell of the test grid. Each row aggregates the 39--40 scene layouts rendered under the stated illuminance, weather, and glare level.}
+\label{tab:si_cond}
+\begin{tabular}{cccccccc}
+\toprule
+Illum. (lx) & Weather & Glare & $n$ & Input & CLAHE & PAX & PAX-P \\
+\midrule
+0.3 & clear & 1 & 39 & 0.472 & 0.471 & 0.474 & 0.491 \\
+0.3 & clear & 2 & 39 & 0.483 & 0.474 & 0.444 & 0.488 \\
+0.3 & rain & 1 & 39 & 0.460 & 0.444 & 0.465 & 0.469 \\
+0.3 & rain & 2 & 39 & 0.466 & 0.453 & 0.457 & 0.469 \\
+1 & clear & 1 & 39 & 0.571 & 0.533 & 0.575 & 0.580 \\
+1 & clear & 2 & 39 & 0.548 & 0.518 & 0.554 & 0.549 \\
+1 & rain & 1 & 39 & 0.561 & 0.519 & 0.540 & 0.561 \\
+1 & rain & 2 & 39 & 0.531 & 0.499 & 0.509 & 0.531 \\
+3 & clear & 1 & 39 & 0.645 & 0.578 & 0.627 & 0.645 \\
+3 & clear & 2 & 39 & 0.624 & 0.545 & 0.604 & 0.624 \\
+3 & rain & 1 & 39 & 0.664 & 0.576 & 0.634 & 0.664 \\
+3 & rain & 2 & 39 & 0.642 & 0.565 & 0.608 & 0.642 \\
+10 & clear & 1 & 39 & 0.704 & 0.669 & 0.687 & 0.704 \\
+10 & clear & 2 & 39 & 0.706 & 0.659 & 0.686 & 0.706 \\
+10 & rain & 1 & 39 & 0.696 & 0.636 & 0.655 & 0.696 \\
+10 & rain & 2 & 39 & 0.698 & 0.620 & 0.662 & 0.698 \\
+\bottomrule
+\end{tabular}
+\end{table}

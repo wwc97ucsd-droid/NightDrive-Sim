@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Composition of the benchmark. The test split combines 40 scene layouts with four illuminance levels, two weather conditions, and two glare levels; 624 of the nominal 640 renders remain after scenes with fewer than two valid objects are discarded.}
+\label{tab:splits}
+\begin{tabular}{@{}l r@{\quad} r@{\quad} r@{\quad} r@{\quad} r@{}}
+\toprule
+Split & Images & Instances & Cars & Ped. & Signs \\
+\midrule
+Training & 2{,}295 & 7{,}892 & 5{,}792 & 1{,}162 & 938 \\
+Validation & 230 & 823 & 602 & 122 & 99 \\
+Test & 624 & 2{,}080 & 1{,}584 & 272 & 224 \\
+Unseen camera & 77 & 277 & 209 & 37 & 31 \\
+\bottomrule
+\end{tabular}
+\end{table}

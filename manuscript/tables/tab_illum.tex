@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Detection accuracy as a function of illuminance. Each cell pair reports mAP / AP$_{75}$ (abbreviated m and p75); the best value in each column is shown in bold.}
+\label{tab:illum}
+\begin{tabular}{@{}l *{8}{S[table-format=1.3]}@{}}
+\toprule
+\multirow{2}{*}{Method} & \multicolumn{2}{c}{0.3 lx} & \multicolumn{2}{c}{1 lx} & \multicolumn{2}{c}{3 lx} & \multicolumn{2}{c}{10 lx} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+\cmidrule(lr){2-9}
+ & \multicolumn{1}{c}{mAP} & \multicolumn{1}{c}{AP$_{75}$} & \multicolumn{1}{c}{mAP} & \multicolumn{1}{c}{AP$_{75}$} & \multicolumn{1}{c}{mAP} & \multicolumn{1}{c}{AP$_{75}$} & \multicolumn{1}{c}{mAP} & \multicolumn{1}{c}{AP$_{75}$} \\
+\midrule
+Input & 0.463 & 0.429 & 0.545 & 0.637 & \textbf{0.639} & \textbf{0.784} & \textbf{0.696} & \textbf{0.862} \\
+Gamma & \textbf{0.482} & 0.483 & 0.538 & 0.589 & 0.620 & 0.745 & 0.679 & 0.810 \\
+CLAHE & 0.450 & 0.403 & 0.511 & 0.540 & 0.558 & 0.586 & 0.639 & 0.729 \\
+MSR & 0.371 & 0.286 & 0.427 & 0.396 & 0.494 & 0.524 & 0.593 & 0.631 \\
+LIME & 0.445 & 0.441 & 0.460 & 0.469 & 0.496 & 0.536 & 0.546 & 0.602 \\
+Zero-DCE & 0.422 & 0.373 & 0.428 & 0.375 & 0.477 & 0.441 & 0.552 & 0.523 \\
+PAX & 0.451 & 0.430 & 0.534 & 0.613 & 0.610 & 0.729 & 0.664 & 0.785 \\
+PAX-P & 0.470 & \textbf{0.490} & \textbf{0.549} & \textbf{0.649} & 0.639 & 0.784 & 0.696 & 0.862 \\
+\bottomrule
+\end{tabular}
+\end{table}

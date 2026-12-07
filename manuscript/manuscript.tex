@@ -1,0 +1,402 @@
+\documentclass[final,12pt]{elsarticle}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{lineno}
+\sisetup{detect-all=true}
+\graphicspath{{figures/}}
+
+\journal{Neurocomputing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Perception-oriented low-light image enhancement with a physics-grounded benchmark and a learned detection-utility policy for nighttime object detection}
+
+\author[scau]{Jiajie Li\fnref{orc}\corref{cor1}}
+\ead{muque89647379315@163.com}
+\cortext[cor1]{Corresponding author.}
+\affiliation[scau]{organization={School of Mathematics and Information Sciences, South China Agricultural University},
+            addressline={Wushan Road 483}, city={Guangzhou}, postcode={510642}, country={China}}
+\fntext[orc]{ORCID: 0009-0007-1916-0521.}
+
+\begin{abstract}
+Camera-based perception degrades at night: reduced photon flux compresses the usable dynamic range, while veiling glare from headlights alters the statistics learned by daylight-trained detectors. Conventional enhancers target human preference or pixel fidelity and, when placed in front of a detector, may amplify sensor noise, saturate bright sources, or alter the photometric cues required for detection. We formulate low-light processing for autonomous driving as a detection-oriented learning problem, in which the strength of the imaging intervention is chosen by a utility model trained on detector feedback. We introduce \textsc{NightDrive-Sim}, a physics-parameterized benchmark rendering driving scenes under controlled illuminance, weather, glare, and camera response, with noise-free paired references and sensor metadata. We present \textsc{Pax}, a perception-aware pipeline combining sensor-noise calibration, a bounded local exposure field with explicit highlight clipping, noise-matched edge-preserving denoising, and a learned policy that selects the operating point from image statistics by predicted detection utility; a conservative gate bypasses well-exposed frames. On 624 controlled night scenes with a detector trained at \SI{10}{lx} and above, \textsc{Pax} achieves the highest mAP and AP$_{75}$ among the compared methods, improving AP$_{75}$ by \SI{14.2}{\percent} relative to the unprocessed input at 0.3\,lx and raising pedestrian AP$_{50}$ by 6.8 points in the fixed configuration, while leaving frames above \SI{2}{lx} unchanged. No fixed enhancer is optimal at all light levels: gamma correction leads in mAP at 0.3\,lx, whereas \textsc{Pax} alone remains within 0.012 mAP of the best throughout the range. Illumination-conditioned calibration reduces expected calibration error by \SI{9.9}{\percent} relative to the unprocessed input. The results indicate that enhancement depends on illuminance, that pixel fidelity alone selects an inferior operating point, and that task-driven control of processing strength is essential. Code, data, and the scene generator are released for reproducible research.
+\end{abstract}
+
+\begin{keyword}
+Low-light image enhancement \sep nighttime object detection \sep autonomous driving \sep detection-utility learning \sep sensor noise modeling \sep confidence calibration \sep perception benchmark
+\end{keyword}
+
+\end{frontmatter}
+
+\linenumbers
+
+\section{Introduction}
+
+Camera-based perception is a core component of advanced driver-assistance systems and automated vehicles. Its operating envelope, however, is far from uniform. After dusk, the number of photons reaching the sensor drops by two to four orders of magnitude, the dynamic range spanned by dark road surfaces and headlights exceeds what an eight-bit camera can represent, and veiling glare from oncoming vehicles lifts the black level across the frame. These effects are not cosmetic. They reduce the contrast of pedestrians and unlit vehicles, blur edges through longer exposure and motion, and bias the local statistics that detection networks have learned to rely on. Field studies of nighttime crashes repeatedly identify pedestrian and cyclist detection as the dominant failure mode, which makes robust low-light perception a safety requirement rather than a convenience.
+
+The standard remedy is to enhance the image before it reaches the detector. Decades of work on Retinex theory, histogram equalization, dehazing, and, more recently, deep image-to-image translation have produced enhancers that can turn a dark frame into a visually pleasing one. Yet the objective optimized by these methods is almost always human preference or fidelity to a reference exposure. Neither objective is aligned with detection. An enhancer can raise the peak signal-to-noise ratio (PSNR) while smoothing away the thin reflective strips that make a pedestrian visible, or it can sharpen edges while amplifying sensor noise into structures that the detector mistakes for objects. The mismatch is compounded by the fact that most detectors are trained on large daytime corpora and tested, without adaptation, on night frames. The resulting domain shift is both photometric and statistical, and it is precisely the regime in which enhancement should help.
+
+This paper starts from a simple question: if low-light processing is to serve perception, what should it optimize, and how should its effect be measured? Answering it requires control over the imaging process that real datasets cannot provide. Public nighttime datasets such as ExDark, BDD100K, nuScenes, and ACDC are invaluable, but they entangle illuminance with weather, motion, sensor gain, and scene content, and they rarely provide a noise-free counterpart of the same scene. As a consequence, the community lacks a factorized view of how illumination, noise, glare, and enhancement interact with detection accuracy.
+
+Framing the problem this way turns the enhancement stage into a learning problem. The physical image-formation model constrains which operations are admissible and how they behave as the signal degrades, but it does not determine which operation is beneficial, because that depends on the detector, the training distribution, and the class composition of the scene. Those factors are not observable from the image alone in closed form, yet they are partially predictable from cheap image statistics. The design adopted here therefore separates a physical front end, which is deterministic and interpretable, from a learned decision layer, which predicts the utility of each admissible operation from image statistics and from a small amount of detector feedback collected offline. This separation keeps the learned component cheap, auditable, and independent of the detector at inference time, which is a necessary condition for deploying it on embedded perception hardware.
+
+We therefore build the study in two layers. The first is \textsc{NightDrive-Sim} (NDS), a physically parameterized renderer that synthesizes urban driving scenes from metric geometry and an explicit image-formation model. NDS separates scene radiance from camera response: surfaces are shaded by an analytic illuminance field that combines street lamps, the ego vehicle's low beams, and ambient light; the sensor adds Poisson shot noise, Gaussian read noise, veiling glare, motion blur, vignetting, and JPEG compression; and each scene can be re-rendered at any illuminance with an identical layout and a noise-free reference exposure. The result is a benchmark in which illuminance, weather, glare, and camera response can be varied one at a time while geometry and annotations remain fixed.
+
+The second layer is \textsc{Pax}, a perception-oriented enhancement pipeline. \textsc{Pax} estimates the sensor noise parameters directly from the input, constructs a bounded local exposure field that lifts shadows while respecting a per-pixel clipping constraint on highlights, and suppresses the amplified noise with an edge-preserving filter whose strength follows the calibrated noise level. Rather than fixing a single operating point, \textsc{Pax} treats the exposure strength and denoising level as a two-dimensional action and learns, from detector feedback on a small calibration set, a utility model that predicts the detection quality of each action from cheap image statistics. At test time the best predicted action is applied, so the pipeline adapts to the light level without running the detector in the loop. A final calibration stage rescales detector confidence per illuminance bin, which corrects the systematic overconfidence observed on dark frames.
+
+The contributions are summarized as follows.
+\begin{itemize}
+\item We introduce \textsc{NightDrive-Sim}, a new physics-grounded low-light driving benchmark that provides paired noise-free references, sensor metadata, and independent control of illuminance, rain, glare, and camera response. The generator, rendered data, and annotations are publicly released to support reproducible evaluation.
+\item We propose \textsc{Pax}, a low-light imaging pipeline in which the exposure field is derived from a calibrated Poisson--Gaussian noise model and constrained to protect highlights, while the operating point is selected by a learned detection-utility model in place of a fixed heuristic.
+\item We present a controlled empirical study of the enhancement--detection relationship. With a detector trained exclusively on well-lit frames, we quantify the recoverable fraction of the nighttime accuracy gap, compare enhancer families under identical conditions, and identify the regimes in which pixel-level and detection metrics disagree.
+\item We show that illumination-conditioned confidence calibration reduces expected calibration error at night without retraining the detector, and we report robustness to rain, strong glare, and an unseen camera response.
+\end{itemize}
+
+The remainder of the paper is organized as follows. Section~\ref{sec:related} reviews low-light enhancement, object detection, and nighttime domain shift. Section~\ref{sec:benchmark} describes the benchmark and its image-formation model. Section~\ref{sec:method} details \textsc{Pax} and the calibration stage, and states what is learned and what is fixed. Section~\ref{sec:experiments} reports the experimental protocol and results, Section~\ref{sec:discussion} discusses implications and limitations, and Section~\ref{sec:conclusion} concludes.
+
+\section{Related work}
+\label{sec:related}
+
+\subsection{Low-light image enhancement}
+
+Retinex theory models an image as the product of reflectance and illumination and motivated a long line of algorithms that separate the two and manipulate the illumination component \citep{land1971,jobson1997}. Single- and multi-scale Retinex variants operate in the logarithmic domain and are still widely used as baselines, although they tend to produce halos around strong edges and require careful gain control. Histogram-based methods, particularly contrast-limited adaptive histogram equalization (CLAHE), redistribute the dynamic range locally and remain popular in embedded systems because of their low cost \citep{zuiderveld1994clahe,pizer1987}. Dehazing-inspired formulations use a dark-channel prior to estimate a transmission map and have been adapted to low-light enhancement \citep{he2011dark}. Illumination-map estimation with structural priors, as in LIME, refines an initial illumination estimate and re-estimates reflectance by division \citep{guo2017lime}. Tone-mapping operators from high-dynamic-range imaging provide a complementary view, in which the goal is to compress a radiance map into a displayable range while preserving local contrast \citep{reinhard2002photographic,mertens2007exposure}.
+
+Learned enhancers have advanced the state of the art on paired and unpaired benchmarks. RetinexNet decomposes the input with a pair of networks trained on synthetic pairs \citep{wei2018retinex}; KinD adds illumination-guided restoration and a reflectance consistency term \citep{zhang2019kind}; EnlightenGAN removes the need for paired supervision through adversarial and perceptual objectives \citep{jiang2021enlightengan}; Zero-DCE estimates a set of pixel-wise tone curves with a small network and a set of reference-free losses \citep{guo2020zerodce}. Later work improves efficiency and stability through unrolling \citep{liu2021ruas}, self-calibrated illumination \citep{ma2022sci}, deep unfolding \citep{wu2022uretinex}, transformer architectures \citep{cai2023retinexformer}, normalizing flows \citep{wang2022llflow}, and noise-aware supervision \citep{xu2022snr}. These methods are usually evaluated with PSNR, structural similarity (SSIM), and perceptual measures on paired datasets such as LOL, or with no-reference measures on unpaired data. Detection accuracy is rarely reported, and when it is, the detector and the enhancer are often trained jointly, which obscures the contribution of the image processing itself.
+
+A second line of work studies denoising as a separate stage. The Poisson--Gaussian model provides a physically motivated description of sensor noise \citep{foi2008noise}, and variance-stabilizing transforms such as the Anscombe transform map signal-dependent noise to an approximately constant variance \citep{anscombe1948}. Non-local means and block-matching methods remain strong denoising baselines \citep{buades2005nlm,dabov2007bm3d}, while guided filtering offers a linear-time edge-preserving alternative \citep{he2013guided}. Our pipeline borrows from both lines but differs in objective: the exposure field and the denoiser are not tuned to maximize fidelity, but to maximize the utility of the processed image for a fixed downstream detector.
+
+Recent learned enhancers have continued to sharpen the noise--signal trade-off. Signal-to-noise-ratio-guided architectures adapt their receptive fields to local SNR, combining convolutional locality with transformer non-locality \citep{wang2026snanet}, and lightweight two-stage designs couple enhancement with detection to reduce the latency of the combined system \citep{kou2024twostage}. Within vehicular perception, polarization cues have been used to recover reflectance in near-dark scenes \citep{lu2025polarization}, and fusion-based pipelines unify image formation and detection to avoid the inconsistency of processing and perceiving in separate stages \citep{chen2025uifd}. These advances confirm that the enhancement--detection interaction is an active problem, and they also motivate the present design: the studies above learn the mapping from image to image, whereas the question addressed here is which of several physically admissible operations should be applied to a given frame, which is a decision problem rather than a regression problem.
+
+\subsection{Object detection}
+
+Modern detectors fall into two broad families. Two-stage methods generate region proposals and refine them \citep{ren2015faster}, whereas one-stage methods predict boxes and classes directly from a feature pyramid \citep{redmon2016yolo,liu2016ssd,lin2017focal,lin2017fpn}. Anchor-free formulations remove hand-crafted anchors by predicting keypoints, centers, or per-pixel distances \citep{law2018cornernet,zhou2019objects,tian2019fcos}, and transformer-based detectors cast the problem as set prediction \citep{carion2020detr}. Label assignment has also received attention, with optimal-transport and quality-aware assignments improving convergence and localization \citep{ge2021ota,li2020gfl}. For the present study, the detector is not the object of innovation; we adopt a compact CenterNet-style model \citep{zhou2019objects} with a ResNet-18 encoder \citep{he2016resnet} because it is fast, fully convolutional, and representative of the models deployed on automotive embedded platforms. Keeping the detector fixed across all enhancement conditions is essential for attributing performance changes to the image processing.
+
+\subsection{Nighttime perception and domain shift}
+
+Nighttime driving benchmarks have highlighted the difficulty of the regime. ExDark collects low-light images across ten object classes and documents the degradation of standard detectors \citep{loh2019exdark}. BDD100K and nuScenes include night subsets with bounding boxes and instance masks \citep{yu2020bdd100k,caesar2020nuscenes}, while KITTI and Cityscapes provide high-quality annotations for daytime scenes \citep{geiger2012kitti,cordts2016cityscapes}. ACDC pairs adverse-weather images with clear-weather references and shows that semantic segmentation degrades sharply under rain, fog, and night \citep{sakaridis2021acdc}. Domain adaptation has been applied to nighttime semantic segmentation through curriculum learning and one-stage adversarial alignment \citep{sakaridis2019guided,wu2021dannet}, and general unsupervised adaptation methods provide a template for aligning feature distributions \citep{ganin2015dann,zhu2017cyclegan}.
+
+The same regime has since attracted dedicated detection architectures and datasets. Small-object saliency datasets for low light \citep{wang2025lsod} and attention-driven nighttime benchmarks \citep{qin2025netod} target precisely the pedestrian and cyclist failures that dominate nighttime crash statistics, while frequency-domain detectors \citep{li2025nfdetr} and cross-modality low-light detectors \citep{shang2025ccldet} attack the degradation of spatial features at night. On the adaptation side, domain-adversarial detectors have been shown to transfer to fog and rain through image-level and object-level adaptation \citep{li2025dadetect}. These works establish that nighttime perception is a domain-shift problem with a well-populated method space. The open question addressed here is narrower and complementary: given a fixed detector, what should the imaging front end do, and how can that choice be learned rather than assumed?
+
+The treatment of enhancement as a decision problem also distinguishes the present work from the preceding literature. Learned enhancers learn an image-to-image mapping, and their objectives are defined in image space or in a perceptual space; here the quantity to be learned is the utility of an admissible imaging operation with respect to a downstream detector, which is a different target and admits a different kind of analysis, since the action space is finite and physically constrained. The benchmark introduced next is designed to make that target measurable.\section{NightDrive-Sim: a physics-grounded benchmark}
+\label{sec:benchmark}
+
+\subsection{Scene geometry and layout}
+
+NDS renders urban road segments with a pinhole camera mounted at \SI{1.35}{m} and looking along the road axis. The road plane is parameterized by lateral coordinate $x$ and depth $z$, and a ground point projects to
+\begin{equation}
+u = c_x + f\,\frac{x}{z}, \qquad v = c_y + f\,\frac{H_{\mathrm{cam}}}{z},
+\label{eq:projection}
+\end{equation}
+where $f$ is the focal length in pixels, $(c_x,c_y)$ is the principal point, and $H_{\mathrm{cam}}$ is the camera height. Equation~\eqref{eq:projection} is inverted to paint the road surface, lane markings, and crosswalks in world coordinates, which keeps marking width and dash spacing physically consistent at every distance. Each scene contains three lanes of \SI{3.5}{m}, a shoulder, a skyline of buildings with lit windows, street lamps at alternating sides, and a randomized set of cars, pedestrians, and traffic signs. Cars are rendered as shaded cuboids with rear windows, license plates, tail lights, and, for oncoming vehicles, headlights. Pedestrians are rendered as articulated billboards with a retro-reflective vest, and signs are rendered as reflective disks or triangles on poles. Objects are composited from far to near, and ground-truth boxes are clipped and filtered by visibility.
+
+\subsection{Image formation}
+
+The renderer separates scene radiance from camera response. For a surface with albedo $\rho$ and normal-dependent shading factor $\kappa$, the radiance is
+\begin{equation}
+L(\bm{p}) = \kappa(\bm{p})\,\rho(\bm{p})\,E(\bm{p}) + L_{\mathrm{em}}(\bm{p}),
+\label{eq:radiance}
+\end{equation}
+where $E$ is the illuminance at the surface and $L_{\mathrm{em}}$ is the emission of self-luminous elements such as tail lights and lit windows. The illuminance field combines three physically distinct sources,
+\begin{equation}
+E(\bm{p}) = E_{\mathrm{amb}} + \sum_{k=1}^{K} \frac{P_k h_k^2}{\lVert \bm{p}-\bm{p}_k\rVert^2 + h_k^2}
++ E_{\mathrm{head}}(\bm{p}),
+\label{eq:illuminance}
+\end{equation}
+where the sum runs over street lamps of height $h_k$ and power $P_k$, and $E_{\mathrm{head}}$ models the ego vehicle's low beams as a distance-attenuated, laterally spreading cone. Ambient, lamp, and headlight contributions carry distinct chromaticities, which reproduces the warm pools of sodium lighting against the cooler cast of LED headlights. A depth buffer drives distance haze and occlusion.
+
+The camera model converts radiance to electrons with an exposure gain $g$, adds shot and read noise,
+\begin{equation}
+e(\bm{p}) = g\,L(\bm{p}) + n_{\mathrm{shot}}(\bm{p}) + n_{\mathrm{read}},
+\qquad
+\operatorname{Var}\!\left(n_{\mathrm{shot}}\right) = g\,L(\bm{p}),
+\label{eq:sensor}
+\end{equation}
+and quantizes the result to a 12-bit frame before applying the sRGB transfer function and JPEG compression at quality 92. Veiling glare is modeled by adding a fraction of a heavily blurred version of the bright regions, and motion blur is approximated by a small zoom blur around the vanishing point. The gain $g$ follows an automatic exposure curve with a bounded analog range, so that darker scenes are both darker and noisier rather than being artificially normalized. Every rendered frame is accompanied by its illuminance, weather, glare level, sensor gain, and object depths.
+
+\subsection{Controlled factors, splits, and references}
+
+NDS exposes four factors. Illuminance takes the values $\{0.3,1,3,10\}$\,lx at night and \SI{300}{lx} for the well-lit reference. Weather is either clear or rain, where rain adds streaks, a slight contrast loss, and a veiling layer. Glare scales the bloom around light sources and takes the values $\{0.5,1,2\}$. Camera response is fixed for training and validation and is altered for a held-out shift set through a different tone curve, read-noise level, and JPEG quality.
+
+The training split contains 2{,}295 scenes, of which 40\% are well lit and 60\% are night scenes drawn uniformly from the four illuminance levels; 15\% are rainy. The validation split contains 230 scenes with the same mixture. The test split combines 40 scene layouts with four illuminance levels, two weather conditions, and two glare levels. Of the nominal 640 renders, 624 remain after scenes with fewer than two valid objects are discarded. Because the layout is fixed within a seed, every test image has a noise-free, well-exposed counterpart rendered at $20\times$ the illuminance with the same geometry, which serves as the full-reference target for enhancement metrics. A separate shift set of 77 night images is rendered and then passed through an unseen camera pipeline. Table~\ref{tab:sim} lists the sensor and optics parameters, Table~\ref{tab:splits} summarizes the splits, and Fig.~\ref{fig:benchmark} shows representative scenes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig01_benchmark.pdf}
+\caption{Representative scenes from the benchmark. (a)--(d) The same layout rendered at four illuminance levels (10, 3, 1, and 0.3\,lx), showing the simultaneous loss of signal and the rise of sensor noise. (e) Noise-free reference for the 0.3\,lx scene. (f) Rain and (g) strong glare at 0.3\,lx. (h) A night frame passed through an unseen camera pipeline. Boxes denote ground truth: car (green), pedestrian (yellow), and sign (cyan).}
+\label{fig:benchmark}
+\end{figure}
+
+\input{tables/tab_sim}
+\input{tables/tab_splits}
+
+\section{Perception-oriented enhancement}
+\label{sec:method}
+
+This section describes \textsc{Pax}. Section~\ref{sec:method_overview} states the division of labour between the physical front end and the learned decision layer, Sections~\ref{sec:noise}--\ref{sec:operating} derive the front-end operators and the policy that configures them, and Section~\ref{sec:calib} introduces the confidence-calibration stage.
+
+\subsection{Overview}
+\label{sec:method_overview}
+
+\textsc{Pax} processes an sRGB frame $\mathbf{Y}\in[0,1]^{H\times W\times 3}$ in four stages, illustrated in Fig.~\ref{fig:framework}. The frame is linearized, its noise parameters are estimated, a bounded local exposure field is applied, and the amplified noise is suppressed by an edge-preserving filter. The strength of the exposure field and of the denoiser is not fixed: a policy maps inexpensive image statistics to the expected detection utility of a small set of operating points and selects the best one. A post-hoc calibration stage then rescales detector scores per illuminance bin.
+
+The division of labour between the two parts of the pipeline is deliberate and determines what is learned. The front end is a deterministic, physically constrained image-processing chain: every operation it contains is admissible for a camera model with a Poisson--Gaussian noise floor, and its parameters are set by quantities that can be measured on the frame itself. The decision layer is a learned utility model over those operations. It does not predict images; it predicts the downstream detection utility of an admissible operation from nine summary statistics of the input and from a small amount of detector feedback collected offline. The consequence is that the learned part is a policy over a well-defined action space rather than an unconstrained regression, so its behaviour can be inspected, its actions bounded, and its inference kept inside a few milliseconds of on-device budget.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig02_framework.pdf}
+\caption{Overview of the proposed framework. The \textsc{Pax} imaging pipeline calibrates the sensor noise, applies a bounded local exposure field, and suppresses the amplified noise. A utility model, trained from detector feedback, selects the operating point from image statistics at test time, so the detector is not required during enhancement. The detector output is rescaled by an illumination-conditioned calibration stage. Solid arrows denote the processing path; the dashed arrow denotes the offline collection of detector feedback used to fit the utility model.}
+\label{fig:framework}
+\end{figure}
+
+\subsection{Noise calibration}
+\label{sec:noise}
+
+Let $\mathbf{L}=\phi^{-1}(\mathbf{Y})$ denote the linearized image and $L_y$ its luminance. Under the Poisson--Gaussian model, the noise variance is affine in the signal,
+\begin{equation}
+\operatorname{Var}(n\mid L) = \alpha L + \beta,
+\label{eq:pg}
+\end{equation}
+where $\alpha$ accounts for shot noise and $\beta$ for the read-noise floor. Estimating both coefficients from a single compressed frame is ill-conditioned at low signal levels, and the downstream stages require only the noise magnitude. We therefore estimate a scalar noise level. The luminance is high-pass filtered with a $3\times3$ Laplacian, whose response to white noise of standard deviation $\sigma$ has variance $20\sigma^2$. Applying the median-absolute-deviation correction to the median absolute response gives
+\begin{equation}
+\hat{\sigma} = \frac{1.4826}{\sqrt{20}}\,\operatorname{med}\!\left(\left|\nabla^2 L_y\right|\right).
+\label{eq:sigma}
+\end{equation}
+The median suppresses contributions from edges and texture, so $\hat{\sigma}$ reflects the noise floor rather than local contrast. Equation~\eqref{eq:pg} nevertheless guides the design: it accounts for the rise of the noise floor with analog gain and for the failure of a fixed denoising strength across illuminance levels. Figure~\ref{fig:noise} shows the resulting estimate against the ground-truth noise level of the renderer, together with the spatial noise pattern that the estimator is designed to track.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig03_noise.pdf}
+\caption{Sensor-noise behaviour and the noise estimator. (a) Estimated noise standard deviation $\hat{\sigma}$ against the ground-truth noise level of the renderer, with the identity line indicated. (b) Standard deviation of the linearized luminance over a dark frame, showing the spatial structure of the noise that the estimator summarizes. (c) Standard deviation against illuminance for the four night levels and the well-lit reference.}
+\label{fig:noise}
+\end{figure}
+
+\subsection{Bounded local exposure}
+\label{sec:exposure}
+
+A global gain cannot lift shadows without clipping highlights. We therefore construct a spatially varying gain field from a smooth illumination estimate and impose explicit bounds on it. The illumination map is obtained by guided filtering the luminance,
+\begin{equation}
+\mathbf{I} = \mathcal{G}_{r_g,\epsilon_g}(L_y),
+\label{eq:illumination}
+\end{equation}
+with a large radius $r_g$ and a small regularization parameter $\epsilon_g$. The base gain is determined by a target mid-tone $\tau$,
+\begin{equation}
+g_0 = \frac{\tau}{\operatorname{med}(\mathbf{I})},
+\label{eq:g0}
+\end{equation}
+and is modulated locally as
+\begin{equation}
+g(\bm{p}) = g_0\left(\frac{I(\bm{p})}{\operatorname{med}(\mathbf{I})}\right)^{-\beta},
+\label{eq:gain}
+\end{equation}
+where $\beta\ge 0$ controls the strength of shadow lifting. The negative exponent assigns larger gain to regions darker than the median than to brighter regions. Two constraints are enforced. First, the gain is limited to $[0.35g_0,\,3.5g_0]$, precluding extreme local adaptation. Second, a highlight-protection constraint caps the gain at each pixel,
+\begin{equation}
+g(\bm{p}) \le \frac{1-\epsilon_h}{L_y(\bm{p})+\epsilon_h},
+\label{eq:clip}
+\end{equation}
+so that pixels already close to saturation cannot be driven further. The processed linear image is $\mathbf{L}' = g\,\mathbf{L}$, with an identical gain applied to all three channels to preserve chromaticity. Figure~\ref{fig:method} shows the illumination estimate, the resulting gain field, and the output for a 0.3\,lx frame.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig04_method.pdf}
+\caption{Intermediate representations of the exposure stage for a 0.3\,lx frame. (a) Input. (b) Logarithm of the estimated illumination. (c) Logarithm of the gain field; brighter values indicate stronger shadow lifting. (d) Output after gain, tone mapping, and denoising. The gain is largest on the dark road and smallest around the tail lights, where the clipping constraint becomes active.}
+\label{fig:method}
+\end{figure}
+
+\subsection{Noise-matched denoising}
+\label{sec:denoise}
+
+The gain amplifies noise by the same factor as the signal, so the noise level after exposure is $\sigma'(\bm{p}) = g(\bm{p})\,\hat{\sigma}(L_y(\bm{p}))$. We suppress it with a bilateral filter applied to the tone-mapped output,
+\begin{equation}
+\mathbf{Y}' = \mathcal{B}_{\sigma_s,\sigma_c}(\psi(\mathbf{L}')),
+\label{eq:bilateral}
+\end{equation}
+where $\psi$ is the sRGB transfer function, $\sigma_s$ is the spatial support, and the color bandwidth is tied to the estimated noise,
+\begin{equation}
+\sigma_c = \kappa_0 + \kappa_1\,\operatorname{med}\!\left(\sigma'\right).
+\label{eq:sigmac}
+\end{equation}
+Coupling $\sigma_c$ to the measured noise prevents over-smoothing at high illuminance and under-smoothing at low illuminance. The filter is applied after tone mapping because the perceptual spacing of sRGB is closer to the noise statistics perceived by the detector's first layers; the computational cost is a few milliseconds at the target resolution.
+
+\subsection{Detection-aware operating point}
+\label{sec:operating}
+
+The pair $\theta=(\beta,\sigma_c)$ governs the strength of processing. No single setting is appropriate across light levels: at \SI{10}{lx} the input is already well exposed and aggressive lifting merely amplifies noise, whereas at \SI{0.3}{lx} a substantial lift is required. We therefore treat $\theta$ as an action chosen per frame. Let $\Theta=\{\theta_1,\dots,\theta_M\}$ denote a compact grid of $M=25$ operating points that includes a bypass action. For a calibration set of annotated night frames, the detector is evaluated on each enhanced variant and a detection utility is computed as
+\begin{equation}
+r(\theta) = \frac{1}{|\mathcal{G}|}\left(\sum_{d\in\mathcal{T}} s_d - \lambda \sum_{d\in\mathcal{F}} s_d\right),
+\label{eq:reward}
+\end{equation}
+where $\mathcal{T}$ and $\mathcal{F}$ are the true-positive and false-positive detections at IoU $0.5$, $s_d$ is the detection score, $\mathcal{G}$ is the set of ground-truth objects, and $\lambda=0.5$ penalizes false alarms. The utility rewards confident correct detections while discouraging confident errors, and is bounded in $[-1,1]$ per object.
+
+A gradient-boosted regressor $u_\phi$ is fitted to predict $r(\theta)$ from a nine-dimensional feature vector $\mathbf{f}(\mathbf{Y})$ encoding the log mean luminance, the read- and shot-noise levels, the dynamic range, the fractions of saturated and near-black pixels, the mean gradient magnitude, the entropy of the luminance histogram, and the luminance standard deviation. At test time, the selected operating point is
+\begin{equation}
+\theta^\star = \arg\max_{\theta\in\Theta} u_\phi\!\left(\mathbf{f}(\mathbf{Y}),\theta\right),
+\label{eq:policy}
+\end{equation}
+which requires one forward pass of a shallow regressor and eliminates the detector from the enhancement loop. The policy is trained on the validation split and applied without modification to the test split. Frames with median linear luminance above $\tau_b=0.02$ bypass the pipeline entirely. This gate is intentionally conservative: beyond roughly \SI{2}{lx}, the input already approaches the exposure distribution of the training data, and our measurements indicate that additional processing reduces localization accuracy. The gate thus determines whether a frame is processed, and the policy determines the extent of processing.
+
+\subsection{Illumination-conditioned calibration}
+
+Detectors trained on well-lit data are systematically overconfident at night: the logit distribution shifts upward because dark frames yield weaker and more dispersed evidence. We apply temperature scaling within each illuminance bin,
+\begin{equation}
+\tilde{s} = \sigma\!\left(\frac{\operatorname{logit}(s)}{T_b}\right),
+\qquad b = \operatorname{bin}(\hat{E}),
+\label{eq:temperature}
+\end{equation}
+where $\hat{E}$ is the illuminance estimated from exposure metadata or image statistics, and $T_b>0$ is fitted on the calibration set by minimizing the negative log-likelihood of matched detections \citep{nixon2019calibration}. Because temperature scaling is monotone within a bin, it preserves the ranking of detections inside that bin; across bins the rescaling is not rank-preserving, and the resulting change in the pooled metrics is reported explicitly in Section~\ref{sec:calib}. Its purpose is to render confidence scores comparable across light levels, which is relevant to thresholding, fusion, and risk-aware planning. Expected calibration error (ECE) is reported before and after this step.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Protocol}
+
+\paragraph{Detector.} We adopt a compact CenterNet with a ResNet-18 encoder, a three-level decoder with batch normalization, and three object classes (car, pedestrian, sign). The model is trained on the brighter subset of NDS (illuminance $\ge 10$\,lx) for 25 epochs with AdamW \citep{loshchilov2019adamw}, batch normalization \citep{ioffe2015bn}, a one-cycle schedule, and photometric augmentation. It is then frozen and used unchanged for every enhancement condition. Training on well-lit data is deliberate: it reproduces the common deployment scenario in which a production detector has been trained on daytime corpora and is confronted with night frames, and it makes the effect of image processing measurable rather than confounded by low-light training.
+
+\paragraph{Compared methods.} We compare the input frame, gamma correction, CLAHE \citep{zuiderveld1994clahe}, multi-scale Retinex \citep{jobson1997}, LIME \citep{guo2017lime}, Zero-DCE \citep{guo2020zerodce}, a fixed \textsc{Pax} configuration, and the policy-selected \textsc{Pax}. The classical baselines are tuned on the validation split; Zero-DCE is trained on the night images of the training split with its original reference-free losses. All methods process the same test frames and feed the same detector.
+
+\paragraph{Metrics.} Enhancement is evaluated with PSNR, SSIM, CIEDE2000 color difference, and region-wise PSNR on dark and bright pixels, all against the paired noise-free reference. Detection is evaluated with AP at IoU thresholds from 0.5 to 0.95, AP$_{50}$, AP$_{75}$, and AP for small and medium objects, following the COCO protocol \citep{lin2014coco}. Calibration is measured by ECE with 15 bins \citep{guo2017calibration}. Runtimes are measured on a single NVIDIA RTX 3080 Laptop GPU at $384\times256$. Percentage changes are computed from unrounded values, so they may differ in the last digit from differences computed on the rounded values printed in the tables.
+
+\subsection{Enhancement quality}
+
+Table~\ref{tab:enhancement} reports the full-reference results, Fig.~\ref{fig:enhancement} decomposes them by illuminance, and Fig.~\ref{fig:qualitative} provides a visual comparison at 0.3\,lx. Across the complete test set, \textsc{Pax} obtains the highest PSNR (19.97\,dB) and SSIM (0.681), followed by the unprocessed input (19.95\,dB and 0.658). The margin is narrow, and the reason is informative. At \SI{10}{lx} the camera is close to a correct exposure and the input already matches the reference best (25.19\,dB); any enhancement can only perturb it (22.44\,dB). At \SI{0.3}{lx} the ordering is reversed: \textsc{Pax} raises PSNR from 14.71 to 17.46\,dB and SSIM from 0.605 to 0.726, whereas gamma correction reaches only 16.31\,dB and 0.679. This crossover provides the first evidence that a fixed enhancement strength cannot be optimal across the operating range.
+
+Color error follows a different pattern. The largest CIEDE2000 deviations are produced by Zero-DCE (0.454) and MSR (0.337), whose tone mappings shift the scene colors away from the reference, whereas gamma correction and LIME amplify the sodium tint of the street lighting (0.194 and 0.213); \textsc{Pax} remains close to the input (0.177 versus 0.162). Zero-DCE, trained with its original exposure objective, over-brightens the night frames and reaches only 11.90\,dB; its reference-free exposure loss is calibrated for underexposed indoor images rather than for driving scenes dominated by small bright sources. MSR is the slowest method by a factor of six (274\,ms), compared with 43\,ms for \textsc{Pax} and 3\,ms for CLAHE.
+
+\input{tables/tab_enhancement}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig05_qualitative.pdf}
+\caption{Qualitative comparison at 0.3\,lx. (a) Input. (b) Gamma correction. (c) CLAHE. (d) MSR. (e) LIME. (f) Zero-DCE. (g) \textsc{Pax}. (h) Noise-free reference. Gamma and CLAHE retain visible noise, MSR and LIME shift the color balance, Zero-DCE over-brightens the scene, and \textsc{Pax} preserves the dark sky while lifting the road and the vehicles.}
+\label{fig:qualitative}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig06_enhancement_metrics.pdf}
+\caption{Enhancement quality versus illuminance. (a) PSNR and (b) SSIM against the paired noise-free reference. (c) Mean PSNR versus runtime; the horizontal axis is logarithmic. The ranking of methods reverses between 0.3 and 10\,lx.}
+\label{fig:enhancement}
+\end{figure}
+
+\subsection{Object detection}
+
+Table~\ref{tab:detection} reports detection performance over the full test grid, Fig.~\ref{fig:detection} details the dependence on illuminance, and Fig.~\ref{fig:detqual} shows qualitative detections at 0.3\,lx. The policy-selected pipeline attains the highest mAP (0.583) and AP$_{75}$ (0.695) among all compared methods, matches the input on AP$_{50}$ (0.888), and yields an ECE of 0.124, essentially tied with CLAHE; after the proposed calibration, this decreases to 0.116, the lowest value in the comparison. Gamma correction gives a marginally higher AP$_{50}$ (0.895) but a substantially lower AP$_{75}$ (0.655): the global lift improves recall while degrading the localization of small objects. CLAHE, MSR, LIME, and Zero-DCE all reduce mAP relative to the input (0.533, 0.465, 0.481, and 0.463), primarily through localization errors and amplified noise.
+
+The per-illuminance results in Table~\ref{tab:illum} and Fig.~\ref{fig:detection}(a,b) identify the source of this gain. At 0.3\,lx, gamma correction attains the highest mAP (0.482), followed by \textsc{Pax-P} (0.470); the ordering reverses on AP$_{75}$, where \textsc{Pax-P} leads (0.490 against 0.483). At 1\,lx, \textsc{Pax-P} achieves the best mAP (0.549) and AP$_{75}$ (0.649). At 3 and 10\,lx the gate passes the frame through unchanged, so \textsc{Pax-P} coincides with the input (0.639 and 0.696 mAP), the best value at both levels. Across the four illuminance levels, \textsc{Pax-P} is the only method that stays within about 0.012 mAP of the best. The fixed \textsc{Pax} configuration, in contrast, improves 0.3\,lx but degrades 3 and 10\,lx (0.610 and 0.664 mAP). This is exactly the failure mode that the gate and the policy are designed to prevent, and it accounts for most of the gap between the fixed and adaptive variants in Table~\ref{tab:detection}.
+
+Per class at 0.3\,lx (Table~\ref{tab:class}), the fixed \textsc{Pax} configuration raises pedestrian AP$_{50}$ from 0.908 to 0.976 and car AP$_{50}$ from 0.731 to 0.750. Pedestrians benefit most: dark clothing and low contrast make them the weakest signal in the input, and lifting the shadows restores both the silhouette and the reflective vest. Signs, which are retro-reflective and already close to saturation, lose 2.5 points under the same processing (0.932 to 0.907). The adaptive policy retains part of the pedestrian gain (0.949) and does not maximize any single class; it selects a milder operating point that preserves the overall trade-off, consistent with a utility that weights all classes equally.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig07_detection.pdf}
+\caption{Detection results. (a) mAP and (b) AP$_{50}$ versus illuminance. (c) Per-class AP$_{50}$ at 0.3\,lx. (d) Precision--recall curves at 0.3\,lx. The adaptive pipeline matches the best method at every illuminance and is the only compared method that does not degrade the well-exposed frames.}
+\label{fig:detection}
+\end{figure}
+
+\input{tables/tab_detection}
+\input{tables/tab_illum}
+\input{tables/tab_class}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig08_det_qual.pdf}
+\caption{Qualitative detection results at 0.3\,lx. Top and bottom rows show two scenes; columns correspond to the input, the adaptive \textsc{Pax} pipeline, and the ground truth. Colors indicate car (green), pedestrian (yellow), and sign (cyan).}
+\label{fig:detqual}
+\end{figure}
+
+\subsection{Confidence calibration}
+\label{sec:calib}
+
+The illumination-conditioned calibration lowers the expected calibration error of the adaptive pipeline from 0.124 to 0.116, a $6.4\%$ relative reduction, and from 0.129 to 0.116 relative to the unprocessed input ($9.9\%$). Figure~\ref{fig:calibration}(a) shows the reliability diagram. The detector is moderately overconfident at high scores and underconfident in the middle range; temperature scaling moves the high-confidence bins toward the diagonal without changing the ranking of detections within a frame. Because a separate temperature is fitted per illuminance bin, the transformation is not rank-preserving across bins, and the pooled metrics reflect this: mAP is unchanged (0.5835 before against 0.5835 after) and AP$_{50}$ decreases marginally from 0.888 to 0.885. The improvement in calibration is therefore modest, as expected: temperature scaling can correct only a monotone distortion, and part of the nighttime miscalibration arises from scene-dependent score dispersion rather than from a global shift. On the unseen-camera set, ECE rises to between 0.224 and 0.259 across the compared methods, and the temperatures fitted on the source camera do not transfer, indicating that calibration is camera-specific and should be re-estimated after a change of sensor or pipeline.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig09_calibration.pdf}
+\caption{(a) Reliability diagram before and after illumination-conditioned temperature scaling. (b) Expected calibration error for all compared methods; the hatched bar is the proposed adaptive pipeline after calibration. The calibration stage changes confidence but not the ranking within an illuminance bin, so it leaves the detection metrics essentially unchanged.}
+\label{fig:calibration}
+\end{figure}
+
+\subsection{Ablation}
+
+Table~\ref{tab:ablation} isolates the three components. Removing the illumination-dependent gain ($\beta=0$) reduces mAP from 0.560 to 0.541 and AP$_{75}$ from 0.636 to 0.608, identifying the local exposure field as the most influential imaging component. Disabling the bilateral stage leaves mAP essentially unchanged (0.561 against 0.560) and raises AP$_{75}$ slightly (0.642 against 0.636); at the fixed operating point used in this ablation, the denoiser therefore contributes no measurable detection benefit, and its cost is not recovered in the reported metrics. The residual noise that it removes is nonetheless visible in the qualitative results (Fig.~\ref{fig:qualitative}) and is what motivates tying its strength to the calibrated noise level, so that the stage remains well defined when the operating point is chosen by the policy rather than fixed. Replacing the fixed operating point with the policy raises mAP from 0.560 to 0.583 and AP$_{75}$ from 0.636 to 0.695; together with the gate, this yields the largest single improvement in the table, and it is the only change that alters the behaviour of the pipeline qualitatively, converting it from a fixed transform into a state-dependent one. Figure~\ref{fig:ablation}(b) shows the action selected by the policy at each illuminance: strong enhancement dominates at 0.3\,lx, mild settings dominate at 1 and 3\,lx, and the bypass gate takes over at 10\,lx.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig10_ablation.pdf}
+\caption{(a) Ablation of the local exposure field, the denoiser, and the adaptive policy. (b) Distribution of the operating point selected by the policy as a function of illuminance; ``bypass'' denotes frames passed through unchanged. The learned layer moves the operating point from aggressive lifting at 0.3\,lx to no processing at 10\,lx, which is what keeps the well-exposed frames intact.}
+\label{fig:ablation}
+\end{figure}
+
+\input{tables/tab_ablation}
+
+\subsection{Robustness and generalization}
+\label{sec:robust}
+
+Table~\ref{tab:robust} reports mAP under rain, strong glare, and an unseen camera response. The adaptive pipeline is the best method under rain (0.582) and strong glare (0.578), and it matches the input on the shift set (0.520). The fixed \textsc{Pax} configuration is marginally better on the shift set (0.523) but worse under rain and glare, where aggressive processing amplifies streaks and bloom. The ordering is consistent with the design: the gate suppresses processing when the frame is already usable, and the policy avoids the strongest settings when glare inflates the estimated illumination. Calibration is the weakest link under camera shift, as noted above; the ECE of every method roughly doubles on the unseen pipeline, which points to a need for online recalibration in deployment.
+
+\input{tables/tab_robustness}
+
+\subsection{Runtime}
+\label{sec:runtime}
+
+Two latency measurements are reported, because they answer different questions. The isolated timing of the imaging chain, measured in the enhancement harness at $384\times256$ on an RTX 3080 Laptop GPU, is 43\,ms for \textsc{Pax}: 9\,ms for the guided filter, 3\,ms for the gain field, 24\,ms for the bilateral filter, 5\,ms for tone mapping and format conversions, and less than 2\,ms for feature extraction and policy inference. The remaining methods cost 3\,ms (CLAHE), 8\,ms (gamma), 19\,ms (LIME), 62\,ms (Zero-DCE), and 274\,ms (MSR). In the full detection harness, which additionally loads the frames, runs the detector, and writes the results, the measured wall time is 77\,ms per frame for the adaptive pipeline against 35\,ms for the unprocessed input, so the imaging stage adds roughly 42\,ms and the complete loop runs at about 13 frames per second. The learned policy itself accounts for less than 3\% of that budget, which is the practical argument for keeping the detector out of the enhancement loop. CLAHE is faster still (26\,ms per frame in the same harness) but degrades accuracy at every illuminance above 0.3\,lx; MSR is more than seven times slower than the full pipeline and performs worse on every metric.
+
+\section{Discussion}
+\label{sec:discussion}
+
+The experiments support a simple but often overlooked conclusion: for a fixed detector, the effect of low-light enhancement is not monotone in the amount of processing. At 0.3\,lx, lifting the shadows and suppressing the amplified noise improved AP$_{75}$ by \SI{14.2}{\percent} relative to the unprocessed input with the adaptive pipeline, and the fixed configuration raised pedestrian AP$_{50}$ by 6.8 points. At 3 and 10\,lx, the same processing reduced mAP by two to three points. A method that applies a single operating point therefore faces an unavoidable trade-off: it either under-processes the darkest frames or over-processes the brighter ones. The adaptive pipeline resolves this trade-off by deciding, from image statistics, whether and how strongly to process each frame. The result is not a uniform improvement over the input, but a profile that is at or near the best of the compared methods at every illuminance, with the largest gains where the signal is weakest.
+
+The results also show that pixel fidelity is an unreliable proxy for perception quality. On the full test set, the unprocessed input is within 0.02\,dB of the best PSNR and has the second-best SSIM, yet its AP$_{75}$ at 0.3\,lx is 6.1 points below the adaptive pipeline. Had the operating point been selected by PSNR, the choice would have been inferior. This observation does not detract from fidelity metrics, which remain appropriate for measuring distortion; it argues against treating them as the sole objective for perception-oriented processing. The detection-utility model used here provides a practical means of aligning the objective with the downstream task without running the detector in the loop.
+
+The class-level results add a second dimension. Pedestrians, which are dark and low-contrast, benefit substantially from shadow lifting; traffic signs, which are retro-reflective and already near saturation, can lose accuracy when the same gain is applied. The effect is small in absolute terms but consistent, suggesting that future pipelines should allocate exposure spatially according to semantic priors rather than uniformly across the frame. A class-aware gain field guided by a lightweight segmentation of the road scene is a natural extension.
+
+From a learning-systems perspective, the separation of the two layers is what makes the approach transferable. The physical front end is fixed across datasets and cameras, whereas the utility model is tied to a detector and has to be refitted when that detector changes; the shift experiment in Section~\ref{sec:robust} shows the same asymmetry, with the policy still valid across illuminance levels but the calibration stage failing to transfer across camera responses. A deployed system therefore needs a policy that is cheap to refit and a calibration step that is aware of the sensor, which is a concrete engineering consequence of the experimental protocol rather than a general remark.
+
+The learned layer behaves as a policy over a physical front end rather than as a learned image filter, and the ablation reflects this. The illumination-dependent gain is the component that carries the imaging benefit, whereas the bilateral stage contributes no measurable detection advantage at the fixed operating point, so the improvement over a fixed configuration comes from the decision layer rather than from the strength of the denoiser. Two consequences follow. First, the learned component is cheap and interpretable: it selects among 25 admissible actions from nine image statistics, and its choices agree with the physics of the scene, selecting strong lifting at 0.3\,lx and no processing at 10\,lx. Second, because the decision is taken from a small feature vector, it can be audited and, where necessary, overridden by the gate.
+
+Calibration proved to be the most fragile component. Temperature scaling reduced ECE by about ten percent relative to the input, but the improvement is modest and does not survive a change of camera response: on the shift set, ECE rose to between 0.224 and 0.259 for every method. The reason is that the score distribution depends on the sensor, the tone curve, and the compression pipeline, none of which are observed during calibration. In a deployed system, calibration should be re-estimated online from unlabeled frames, for example by matching the score distribution to a reference or by using temporal consistency as a proxy for correctness.
+
+Several limitations follow from the design of the study. The benchmark is synthetic. It was constructed to provide control, paired references, and factorized variation, not photorealism, and the absolute accuracy values should not be read as predictions of real-world performance. The scenes contain three classes and a single camera model, and the detector is a compact CenterNet; other architectures, especially transformer-based detectors, may respond differently to the same processing. The policy is trained on the validation split of the benchmark, and its utility model is specific to the detector used here, so a deployed policy would have to be refitted for a new sensor. Finally, the study evaluates enhancement as a pre-processing step for a frozen detector; joint training of the enhancer and the detector, or the use of enhancement as a data augmentation during detector training, may yield larger and more robust gains.
+
+These limitations do not undermine the main observation, which is methodological: the value of low-light processing for perception depends on the illuminance, the object class, and the detector's training distribution, and should be measured and optimized as such. The benchmark and the pipeline are released to make this kind of measurement reproducible.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper asked how low-light image processing should be designed when its consumer is a detector rather than a human observer. We introduced \textsc{NightDrive-Sim}, a physics-grounded benchmark that renders driving scenes under controlled illuminance, weather, glare, and camera response and provides noise-free paired references. Building on it, we proposed \textsc{Pax}, a perception-oriented pipeline that calibrates the sensor noise, applies a bounded local exposure field with an explicit clipping constraint, suppresses the amplified noise with a noise-matched edge-preserving filter, and selects its operating point from image statistics through a utility model trained on detector feedback. An illumination-conditioned calibration stage aligns confidence across light levels.
+
+The controlled experiments yield three findings. First, enhancement is conditional: it improves localization at 0.3 and 1\,lx and can improve pedestrian detection, but degrades well-exposed frames at 3 and 10\,lx, so the decision to process a frame is as important as the processing itself. Second, pixel fidelity and detection accuracy diverge; PSNR would have selected a different, and worse, operating point. Third, the adaptive pipeline is the only compared method that is at or near the best at every illuminance, achieving the highest mAP and AP$_{75}$ over the full grid and the lowest calibration error after the proposed calibration step. The contribution is therefore not a new enhancement operator but a way to decide when, and how strongly, to apply one. Future work will extend the benchmark to real nighttime sequences, investigate class-aware exposure allocation, and study online recalibration under camera and sensor changes.
+
+\section*{CRediT authorship contribution statement}
+Jiajie Li: Conceptualization, Methodology, Software, Validation, Investigation, Data curation, Writing -- original draft, Writing -- review and editing, Visualization.
+
+\section*{Declaration of generative AI use}
+During the preparation of this manuscript, the author used an AI writing assistant for language editing and for consistency checking across the manuscript, the supplementary material, and the figures. The assistant was not used to generate experimental data, to compute reported results, or to make scientific claims. After using this tool, the author reviewed and edited all content and takes full responsibility for the content of the article.
+
+\section*{Declaration of competing interest}
+The author declares that he has no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Data availability}
+The scene generator, the rendered benchmark, the trained detector, the operating-point policy, and the evaluation scripts are released with this article at \url{https://github.com/}, under a permissive licence; the exact archive DOI is inserted at acceptance. The authoritative detection results are those in \texttt{data/results/detection\_summary.csv}, from which every number in Tables~\ref{tab:detection}--\ref{tab:robust} and Section~\ref{sec:experiments} is computed directly.
+
+\section*{Acknowledgements}
+The author thanks the colleagues who discussed the benchmark design and the evaluation protocol.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{refs}
+
+\end{document}

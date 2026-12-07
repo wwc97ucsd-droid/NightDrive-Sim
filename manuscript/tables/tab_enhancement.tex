@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering
+\caption{Enhancement quality against the paired noise-free reference, measured on the clear, glare-free subset of the test split (39 scenes per illuminance, 156 frames in total). The detection results in Tables~\ref{tab:detection}--\ref{tab:robust} are computed on the complete 624-frame test grid and are therefore not directly comparable with this table. PSNR$_{\mathrm{dark}}$ and PSNR$_{\mathrm{bright}}$ restrict the average to reference pixels below 30 and above 140 (8-bit). Runtimes are measured at $384\times256$ on an RTX 3080 Laptop GPU.}
+\label{tab:enhancement}
+\begin{tabular}{l S[table-format=1.3] S[table-format=1.3] S[table-format=1.3] S[table-format=1.2] S[table-format=1.2] S[table-format=1.1]}
+\toprule
+Method & {PSNR (dB) $\uparrow$} & {SSIM $\uparrow$} & {$\Delta E$ $\downarrow$} & {PSNR$_{\mathrm{dark}}$ $\uparrow$} & {PSNR$_{\mathrm{bright}}$ $\uparrow$} & {Time (ms) $\downarrow$} \\
+\midrule
+Input & 19.95 & 0.658 & \textbf{0.162} & \textbf{25.16} & 15.15 & n/a \\
+Gamma & 18.61 & 0.649 & 0.194 & 19.75 & \textbf{16.68} & 7.9 \\
+CLAHE & 18.72 & 0.618 & 0.177 & 21.28 & 16.53 & 2.9 \\
+MSR & 13.55 & 0.547 & 0.337 & 11.38 & 14.29 & 273.7 \\
+LIME & 17.78 & 0.618 & 0.213 & 17.04 & 8.67 & 19.4 \\
+Zero-DCE & 11.90 & 0.523 & 0.454 & 11.04 & 15.34 & 62.5 \\
+PAX & \textbf{19.97} & \textbf{0.681} & 0.177 & 20.37 & 12.32 & 43.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,54 @@
+{
+  "train": {
+    "images": 2295,
+    "instances": 7892,
+    "cls": {
+      "car": 5792,
+      "sign": 938,
+      "pedestrian": 1162
+    },
+    "area_median": 450.90060756767457,
+    "area_p10": 156.13041695156144,
+    "area_p90": 1694.9297219077962,
+    "inst_per_img": 3.438779956427015
+  },
+  "val": {
+    "images": 230,
+    "instances": 823,
+    "cls": {
+      "car": 602,
+      "pedestrian": 122,
+      "sign": 99
+    },
+    "area_median": 444.77472755892677,
+    "area_p10": 159.0050548567302,
+    "area_p90": 1639.2276551861785,
+    "inst_per_img": 3.5782608695652174
+  },
+  "test": {
+    "images": 624,
+    "instances": 2080,
+    "cls": {
+      "car": 1584,
+      "sign": 224,
+      "pedestrian": 272
+    },
+    "area_median": 447.96511218735895,
+    "area_p10": 178.57230807325476,
+    "area_p90": 1789.453759368706,
+    "inst_per_img": 3.3333333333333335
+  },
+  "shift": {
+    "images": 77,
+    "instances": 277,
+    "cls": {
+      "car": 209,
+      "sign": 31,
+      "pedestrian": 37
+    },
+    "area_median": 407.3003743056861,
+    "area_p10": 161.57903180725572,
+    "area_p90": 1530.0911584350752,
+    "inst_per_img": 3.5974025974025974
+  }
+}

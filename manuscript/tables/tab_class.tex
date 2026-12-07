@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Per-class AP$_{50}$ at 0.3 lx (39 test frames). Enhancement is most beneficial for pedestrians and cars, whereas strong processing slightly reduces the accuracy of the already bright traffic signs.}
+\label{tab:class}
+\begin{tabular}{l S[table-format=1.3] S[table-format=1.3] S[table-format=1.3]}
+\toprule
+Method & \multicolumn{1}{c}{Car} & \multicolumn{1}{c}{Pedestrian} & \multicolumn{1}{c}{Sign} \\
+\midrule
+Input & 0.731 & 0.908 & \textbf{0.932} \\
+Gamma & 0.757 & 0.971 & 0.926 \\
+CLAHE & \textbf{0.764} & 0.962 & 0.917 \\
+PAX & 0.750 & \textbf{0.976} & 0.907 \\
+PAX-P & 0.737 & 0.949 & 0.901 \\
+\bottomrule
+\end{tabular}
+\end{table}

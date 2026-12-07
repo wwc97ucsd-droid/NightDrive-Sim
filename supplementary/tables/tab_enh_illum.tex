@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Enhancement quality per illuminance (PSNR in dB / SSIM). Each column aggregates 39 clear scenes.}
+\label{tab:si_enh}
+\begin{tabular}{lcccccccc}
+\toprule
+\multirow{2}{*}{Method} & \multicolumn{2}{c}{0.3 lx} & \multicolumn{2}{c}{1 lx} & \multicolumn{2}{c}{3 lx} & \multicolumn{2}{c}{10 lx} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+ & PSNR & SSIM & PSNR & SSIM & PSNR & SSIM & PSNR & SSIM \\
+\midrule
+Input & 14.71 & 0.605 & 17.71 & 0.689 & 22.18 & 0.666 & 25.19 & 0.671 \\\\
+Gamma & 16.31 & 0.679 & 19.32 & 0.688 & 19.09 & 0.622 & 19.72 & 0.607 \\\\
+CLAHE & 15.44 & 0.622 & 18.21 & 0.659 & 19.82 & 0.605 & 21.40 & 0.585 \\\\
+MSR & 13.28 & 0.540 & 13.22 & 0.565 & 13.47 & 0.547 & 14.22 & 0.535 \\\\
+LIME & 18.31 & 0.711 & 17.77 & 0.635 & 17.40 & 0.572 & 17.63 & 0.555 \\\\
+Zero-DCE & 15.32 & 0.636 & 12.37 & 0.551 & 9.76 & 0.462 & 10.15 & 0.444 \\\\
+PAX & 17.46 & 0.726 & 19.11 & 0.691 & 20.85 & 0.649 & 22.44 & 0.658 \\\\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,30 @@
+# LaTeX build artefacts
+*.aux
+*.log
+*.out
+*.blg
+*.bbl
+*.spl
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+manuscript/manuscript.aux
+manuscript/manuscript.log
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Rendered benchmark images and trained weights are distributed as GitHub
+# release assets (see README) rather than in the repository history.
+data/nds/
+data/models/

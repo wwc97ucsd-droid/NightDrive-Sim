@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Ablation of the proposed pipeline. ``No local'' disables the illumination-dependent gain ($\beta=0$); ``No denoise'' disables the bilateral stage; ``PAX'' uses a fixed operating point and ``PAX-P'' the learned policy. ECE is computed with 15 bins. Best value per column in bold.}
+\label{tab:ablation}
+\begin{tabular}{l S[table-format=1.3] S[table-format=1.3] S[table-format=1.3] S[table-format=1.3]}
+\toprule
+Method & \multicolumn{1}{c}{AP$_{50}$} & \multicolumn{1}{c}{AP$_{75}$} & \multicolumn{1}{c}{mAP} & \multicolumn{1}{c}{ECE $\downarrow$} \\
+\midrule
+Input & 0.888 & 0.674 & 0.579 & 0.129 \\
+PAX-NoLocal & 0.880 & 0.608 & 0.541 & 0.131 \\
+PAX-NoDenoise & 0.883 & 0.642 & 0.561 & 0.129 \\
+PAX & 0.881 & 0.636 & 0.560 & 0.128 \\
+PAX-P & \textbf{0.888} & \textbf{0.695} & \textbf{0.583} & \textbf{0.124} \\
+\bottomrule
+\end{tabular}
+\end{table}

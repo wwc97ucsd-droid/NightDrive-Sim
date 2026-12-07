@@ -1,0 +1,47 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{parskip}
+\usepackage{hyperref}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{flushright}
+Guangzhou, December 7, 2026
+\end{flushright}
+
+To the Editor-in-Chief\\
+\emph{Neurocomputing}
+
+\vspace{0.6em}
+\textbf{Subject: submission of a research article --- ``Perception-oriented low-light image enhancement with a physics-grounded benchmark and a learned detection-utility policy for nighttime object detection''}
+
+\vspace{0.6em}
+Dear Editor-in-Chief,
+
+We submit the enclosed manuscript for consideration as a research article in \emph{Neurocomputing}.
+
+Camera-based perception degrades sharply after dark. Conventional low-light enhancers are designed for human viewing or pixel fidelity; in front of a detector, they may amplify sensor noise, saturate bright sources, or alter the photometric cues on which detection depends. The manuscript addresses a corresponding question: \textbf{when the consumer of low-light processing is a detector, what should the processing optimize, and how should its effect be measured?}
+
+We introduce \textsc{NightDrive-Sim}, a physics-parameterized benchmark that renders driving scenes under controlled illuminance, weather, glare, and camera response, with noise-free paired references and sensor metadata. We propose \textsc{Pax}, a perception-aware pipeline that combines sensor-noise calibration, a bounded local exposure field with an explicit clipping constraint, and noise-matched edge-preserving denoising. A learned operating-point policy, trained from detector feedback, determines the strength of processing for each frame, and a conservative gate bypasses frames that are already well exposed. An illumination-conditioned calibration step aligns detector confidence across light levels.
+
+\textbf{The central finding is that enhancement is conditional.} On 624 controlled night scenes, \textsc{Pax} attains the highest overall mAP and AP$_{75}$ among the compared methods, improving AP$_{75}$ by 14.2\% relative to the unprocessed input at 0.3\,lx and raising pedestrian AP$_{50}$ by 6.8 points in the fixed configuration. Above 2\,lx the gate leaves the frame unchanged, so well-exposed scenes are not degraded. \textbf{A fixed enhancer, including the same pipeline with a constant operating point, loses two to three mAP points at 3--10\,lx.} No fixed method is best at every light level, whereas \textsc{Pax} is the only one within about 0.012 mAP of the best across the entire range. Pixel fidelity alone would have selected an inferior operating point; for this reason the study evaluates enhancement with respect to the downstream detector rather than by PSNR alone.
+
+We believe the work is suited to \emph{Neurocomputing} because its contribution is a learning system rather than an image-processing operator. A deterministic, physically grounded front end defines the admissible operations, and a learned utility model predicts the downstream detection utility of each operation from image statistics and from a small amount of detector feedback collected offline. The learned layer is deliberately lightweight: it selects among 25 admissible actions using nine image statistics, runs in under 2\,ms, and keeps the detector out of the inference loop, which is the setting in which task-driven imaging is deployed on embedded perception hardware. The accompanying benchmark provides the factorized, controlled setting in which such policies can be trained and compared, and we expect it to be useful to the wider community of researchers on perception-oriented image processing and on learning systems for sensing.
+
+The manuscript is original, has not been published or submitted elsewhere, and the author has approved the submission. The author declares no competing interests. The scene generator, the rendered benchmark, the trained models, and the evaluation scripts are released with the paper.
+
+\vspace{0.6em}
+Sincerely,
+
+\vspace{1.4em}
+Jiajie Li\\
+School of Mathematics and Information Sciences\\
+South China Agricultural University\\
+Wushan Road 483, Guangzhou 510642, China\\
+\texttt{muque89647379315@163.com}\\
+ORCID: 0009-0007-1916-0521
+
+\end{document}
